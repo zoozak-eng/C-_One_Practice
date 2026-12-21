@@ -1,0 +1,94 @@
+# SQL Command Builder (C#)
+
+## What is it?
+
+`SqlCommandBuilder` is a class in C# (.NET) that automatically creates `INSERT`, `UPDATE` and `DELETE` commands. I only write the `SELECT` command, and it builds the rest. This saves time and reduces the mistakes that happen when writing SQL by hand.
+
+## How does it work?
+
+Three things work together:
+
+1. `SqlDataAdapter` gets the data from the database.
+2. `DataTable` holds the data in memory, where changes are made.
+3. `SqlCommandBuilder` looks at the `SELECT` and prepares the commands for saving the changes.
+
+When `adapter.Update(table)` is called, each new, changed or deleted row is sent with the matching command.
+
+## Requirements
+
+- The table must have a **Primary Key** or a unique column, and the `SELECT` must include it.
+- The `SELECT` must come from **one table** only (it does not work with a JOIN).
+- The `Microsoft.Data.SqlClient` package must be added to the project.
+
+## Example table
+
+```sql
+CREATE TABLE Students (
+    Id    INT IDENTITY(1,1) PRIMARY KEY,
+    Name  NVARCHAR(100) NOT NULL,
+    Age   INT NOT NULL
+);
+```
+
+## Example code
+
+```csharp
+using System;
+using System.Data;
+using Microsoft.Data.SqlClient;
+
+class Program
+{
+    static void Main()
+    {
+        string connectionString =
+            "Server=localhost;Database=SchoolDB;" +
+            "Integrated Security=true;TrustServerCertificate=true;";
+
+        using var connection = new SqlConnection(connectionString);
+        using var adapter = new SqlDataAdapter(
+            "SELECT Id, Name, Age FROM Students", connection);
+        using var builder = new SqlCommandBuilder(adapter);
+
+        var table = new DataTable();
+        adapter.Fill(table);
+
+        // 1. Add a new student
+        DataRow newRow = table.NewRow();
+        newRow["Name"] = "Ayaan";
+        newRow["Age"] = 20;
+        table.Rows.Add(newRow);
+
+        // 2. Change the first student
+        if (table.Rows.Count > 1)
+        {
+            table.Rows[0]["Age"] = 21;
+        }
+
+        // 3. Save the changes
+        int rows = adapter.Update(table);
+        Console.WriteLine($"{rows} rows saved.");
+
+        // View the generated command
+        Console.WriteLine(builder.GetUpdateCommand().CommandText);
+    }
+}
+```
+
+To delete a row, I use `table.Rows[0].Delete();` and then `adapter.Update(table);`.
+
+## Advantages
+
+- There is less code.
+- It uses **parameters**, so the values entered do not cause SQL injection.
+- It checks that no one else changed the row while I was working on it. If it was changed, it throws a `DBConcurrencyException`.
+
+## Limitations
+
+- It is not suitable for complex queries with several tables.
+- It can be a little slower than hand-written SQL, because it first reads the table structure.
+- You cannot fully control how the command is written.
+
+## Conclusion
+
+`SqlCommandBuilder` is good for small projects and for learning. For large projects, hand-written SQL or Entity Framework is usually chosen.
